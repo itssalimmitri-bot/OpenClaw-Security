@@ -1,0 +1,15 @@
+name: "CodeQL Security Configuration"
+disable-default-queries: false
+queries:
+  - uses: security-and-quality
+  - uses: security-extended
+paths:
+  - OpenClaw
+  - libwap
+  - ClawLauncher
+  - MidiProc
+paths-ignore:
+  - ThirdParty
+  - Build_Release
+  - Release
+  - '**/test/**'

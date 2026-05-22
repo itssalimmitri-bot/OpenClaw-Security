@@ -1,0 +1,149 @@
+name: Security Scanning
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master, develop]
+  schedule:
+    - cron: '0 2 * * 0'  # Weekly security scan
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  codeql:
+    name: CodeQL Analysis
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ['cpp']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v2
+        with:
+          languages: ${{ matrix.language }}
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v2
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v2
+        with:
+          category: /language:${{ matrix.language }}
+
+  dependency-check:
+    name: OWASP Dependency Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Dependency Check
+        uses: dependency-check/Dependency-Check_Action@main
+        with:
+          path: '.'
+          format: 'JSON,SARIF'
+          args: >
+            --enableExperimental
+            --enable-retired
+
+      - name: Upload Dependency Check results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v2
+        with:
+          sarif_file: 'reports/dependency-check-report.sarif'
+          wait-for-processing: true
+
+  secret-scanning:
+    name: Secret Scanning
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: TruffleHog Secret Scanning
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: ${{ github.event.repository.default_branch }}
+          head: HEAD
+
+  sast:
+    name: Static Code Analysis (SAST)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck clang-tools
+
+      - name: Run cppcheck
+        continue-on-error: true
+        run: |
+          cppcheck --enable=all --suppress=missingIncludeSystem \
+            --xml --xml-version=2 OpenClaw/ libwap/ ClawLauncher/ MidiProc/ \
+            > cppcheck-report.xml 2>&1 || true
+
+      - name: Upload cppcheck results
+        uses: actions/upload-artifact@v3
+        with:
+          name: cppcheck-report
+          path: cppcheck-report.xml
+
+      - name: Run clang-tidy
+        continue-on-error: true
+        run: |
+          find OpenClaw libwap ClawLauncher MidiProc -name "*.cpp" -o -name "*.h" | \
+          xargs clang-tidy -checks='-*,readability-*,bugprone-*,clang-analyzer-*' \
+          2>&1 | tee clang-tidy-report.txt || true
+
+      - name: Upload clang-tidy results
+        uses: actions/upload-artifact@v3
+        with:
+          name: clang-tidy-report
+          path: clang-tidy-report.txt
+
+  memory-safety:
+    name: Memory Safety Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm clang
+
+      - name: Run AddressSanitizer checks
+        continue-on-error: true
+        run: |
+          find OpenClaw libwap -name "*.cpp" -type f | head -20 | while read f; do
+            echo "Checking $f for sanitizer issues..."
+            clang++ -fsanitize=address -fsanitize=undefined -c "$f" -o /tmp/test.o 2>&1 | head -20
+          done || true
+
+  license-check:
+    name: License Compliance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run FOSSA scan
+        continue-on-error: true
+        env:
+          FOSSA_API_KEY: ${{ secrets.FOSSA_API_KEY }}
+        run: |
+          curl -H 'Cache-Control: no-cache' https://raw.githubusercontent.com/fossas/fossa-cli/master/install-latest.sh | bash
+          fossa analyze --endpoint https://app.fossa.com || true

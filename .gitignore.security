@@ -1,0 +1,18 @@
+# Security scanning artifacts
+cppcheck-report.xml
+clang-tidy-report.txt
+dependency-check-report.json
+dependency-check-report.sarif
+*.sarif
+
+# Security tool outputs
+.trivy-cache/
+.grype-cache/
+security-scan-results/
+
+# Temporary security files
+*.pem
+*.key
+*.crt
+*.pfx
+!public_key.pem
