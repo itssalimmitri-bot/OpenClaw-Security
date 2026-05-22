@@ -95,7 +95,7 @@ jobs:
             > cppcheck-report.xml 2>&1 || true
 
       - name: Upload cppcheck results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7
         with:
           name: cppcheck-report
           path: cppcheck-report.xml
@@ -108,7 +108,7 @@ jobs:
           2>&1 | tee clang-tidy-report.txt || true
 
       - name: Upload clang-tidy results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7
         with:
           name: clang-tidy-report
           path: clang-tidy-report.txt
